@@ -1,0 +1,50 @@
+// POST /api/lead - saves a quote request, schedules the reply time, notifies you on Telegram.
+import { schedule, weightOf } from "../_lib/schedule.js";
+import { tg, fmtEat } from "../_lib/notify.js";
+const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
+const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+async function sha(t) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+export async function onRequestPost({ request, env }) {
+  let d;
+  try { d = await request.json(); } catch { return J({ ok: false, error: "bad_json" }, 400); }
+  if (d.website) return J({ ok: true }); // honeypot
+
+  const name = clip(d.name, 120), email = clip(d.email, 160), phone = clip(d.phone, 40);
+  const scope = clip(d.scope, 4000), estimate = clip(d.estimate, 300), tz = clip(d.tz, 60);
+  const sheets = ["1-20", "21-60", "60+", "unsure"].includes(d.sheets) ? d.sheets : "unsure";
+  if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !phone || scope.length < 5)
+    return J({ ok: false, error: "invalid" }, 400);
+  if (!env.DB) return J({ ok: false, error: "no_db" }, 500);
+
+  const iph = await sha((request.headers.get("CF-Connecting-IP") || "") + (env.IP_SALT || "bz"));
+  const recent = await env.DB.prepare(
+    "SELECT COUNT(*) AS c FROM leads WHERE ip_hash = ? AND created_at > datetime('now','-10 minutes')"
+  ).bind(iph).first();
+  if (recent && recent.c >= 3) return J({ ok: false, error: "too_many" }, 429);
+
+  // --- reply scheduling ---
+  const nowUtc = Date.now();
+  const pend = await env.DB.prepare(
+    "SELECT review_start AS s, review_end AS e FROM leads WHERE status = 'new' AND review_end > ?"
+  ).bind(new Date(nowUtc).toISOString()).all();
+  const busy = pend.results.map(r => ({ start: Date.parse(r.s), end: Date.parse(r.e) }));
+  const off = await env.DB.prepare("SELECT date FROM days_off").all();
+  const weight = weightOf({ sheets, estimate });
+  const s = schedule({ nowUtc, weight, busy, daysOff: new Set(off.results.map(r => r.date)) });
+  const iso = ms => new Date(ms).toISOString();
+
+  const r = await env.DB.prepare(
+    "INSERT INTO leads (name,email,phone,scope,estimate,ip_hash,sheets,tz,weight,review_start,review_end,reply_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(name, email, phone, scope, estimate, iph, sheets, tz, weight, iso(s.startUtc), iso(s.endUtc), iso(s.promiseUtc)).run();
+  const id = r.meta.last_row_id;
+
+  await tg(env, `New lead #${id} (${weight})\n${name}\n${email} | ${phone}\n` +
+    (tz ? `Client time zone: ${tz}\n` : "") + (estimate ? `${estimate}\n` : "") +
+    `Reply due by: ${fmtEat(s.promiseUtc)} (Addis Ababa)\nReview slot: ${fmtEat(s.startUtc)} to ${fmtEat(s.endUtc)}\n\n${scope.slice(0, 1200)}`);
+
+  return J({ ok: true, id, replyBy: iso(s.promiseUtc) });
+}

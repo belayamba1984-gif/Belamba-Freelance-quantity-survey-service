@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://belamba-quantity-survey-service.pages.dev/sitemap.xml

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Leads (private)</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111827}
+header{background:#1e3a8a;color:#fff;padding:14px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header input{flex:1;min-width:200px;padding:9px;border-radius:6px;border:0}
+button{padding:9px 14px;border:0;border-radius:6px;background:#059669;color:#fff;font-weight:600;cursor:pointer}
+button.alt{background:#475569}button.warn{background:#dc2626}
+main{max-width:900px;margin:0 auto;padding:12px}
+.c{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;border-left:5px solid #94a3b8}
+.c.new{border-color:#f59e0b}.c.won{border-color:#059669}.c.lost{border-color:#dc2626}
+.m{color:#475569;font-size:14px}.due{font-weight:700;color:#92400e;margin:6px 0}
+.s{white-space:pre-wrap;background:#f8fafc;padding:8px;border-radius:6px;margin:8px 0;font-size:14px}
+select,textarea,input[type=date]{width:100%;padding:8px;margin-top:6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;box-sizing:border-box}
+.off{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1;min-width:150px;margin:0}
+.pj{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;border-left:5px solid #1e3a8a}.pj input{width:100%;padding:8px;margin:4px 0;border:1px solid #cbd5e1;border-radius:6px;font:inherit;box-sizing:border-box}.pay{display:flex;gap:8px;align-items:center;margin:6px 0}.pay span{flex:1}.paid{color:#059669;font-weight:700}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#e2e8f0;border-radius:999px;padding:4px 10px;margin:4px 6px 0 0;font-size:14px}
+.chip button{padding:0 6px;background:transparent;color:#dc2626;font-size:16px}
+</style></head><body>
+<header><b>Leads</b><input id="t" type="password" placeholder="Admin token" autocomplete="off"><button id="go">Load</button></header>
+<main>
+ <div class="off" id="offbox" hidden>
+  <b>Days off (no replies are scheduled on these days)</b>
+  <div class="row" style="margin-top:8px"><input type="date" id="d"><button id="add">Add day off</button><button class="warn" id="today">I am off today</button></div>
+  <div id="chips"></div>
+  <div class="m" id="offmsg"></div>
+ </div>
+ <div id="projects"></div>
+ <div id="list"><p>Enter your admin token and press Load.</p></div>
+</main>
+<script>
+var L=document.getElementById("list"),T=document.getElementById("t");
+try{T.value=sessionStorage.getItem("bz_admin")||""}catch(e){}
+function h(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function api(method,body){return fetch("/api/admin",{method:method,headers:{"Authorization":"Bearer "+T.value,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined})}
+function eat(iso){return iso?new Date(iso).toLocaleString("en-GB",{timeZone:"Africa/Addis_Ababa",weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" (Addis Ababa)":"-"}
+function drawOff(days){var c=document.getElementById("chips");c.replaceChildren();
+ days.forEach(function(x){var s=h("span","chip",x),b=h("button",null,"\u00d7");b.title="Remove";b.onclick=function(){offAct({action:"dayoff_remove",date:x})};s.append(b);c.append(s)})}
+async function offAct(body){var r=await api("POST",body);if(!r.ok){document.getElementById("offmsg").textContent="Failed.";return}
+ var d=await r.json();drawOff(d.daysOff);document.getElementById("offmsg").textContent=d.moved?(d.moved+" pending lead(s) were moved. Check Telegram and email those clients."):"Saved.";load()}
+document.getElementById("add").onclick=function(){var v=document.getElementById("d").value;if(v)offAct({action:"dayoff",date:v})};
+document.getElementById("today").onclick=function(){if(confirm("Mark today as a day off? Pending replies will move to the next working day."))offAct({action:"today_off"})};
+async function load(){
+ var r=await api("GET");
+ if(r.status===401){L.replaceChildren(h("p",null,"Wrong token."));return}
+ if(!r.ok){L.replaceChildren(h("p",null,"Server error. Check the D1 binding and that schema/migration was run."));return}
+ try{sessionStorage.setItem("bz_admin",T.value)}catch(e){}
+ var d=await r.json();L.replaceChildren();document.getElementById("offbox").hidden=false;drawOff(d.daysOff);drawProjects(d.projects||[]);
+ if(!d.leads.length){L.append(h("p",null,"No leads yet."));return}
+ d.leads.forEach(function(l){
+  var c=h("div","c "+l.status);
+  c.append(h("b",null,"#"+l.id+" "+l.name),h("div","m",l.created_at+" UTC \u00b7 "+l.email+" \u00b7 "+l.phone+(l.tz?" \u00b7 "+l.tz:"")));
+  if(l.status==="new")c.append(h("div","due","Reply by: "+eat(l.reply_by)+" \u00b7 "+(l.weight||"medium")+" \u00b7 sheets: "+(l.sheets||"?")));
+  if(l.estimate)c.append(h("div","m",l.estimate));
+  c.append(h("div","s",l.scope));
+  var s=h("select");["new","contacted","quoted","won","lost"].forEach(function(x){var o=h("option",null,x);o.value=x;if(x===l.status)o.selected=true;s.append(o)});
+  var n=h("textarea");n.rows=2;n.placeholder="Private notes";n.value=l.notes||"";
+  var b=h("button",null,"Save");b.style.marginTop="8px";
+  b.onclick=async function(){var r=await api("POST",{id:l.id,status:s.value,notes:n.value});b.textContent=r.ok?"Saved":"Failed";setTimeout(function(){b.textContent="Save"},1500)};
+  c.append(s,n,b);
+  var pj=h("button","alt","Create project");pj.style.cssText="margin:8px 0 0 8px";
+  pj.onclick=async function(){var title=prompt("Project title (shown to the client):",l.estimate?l.estimate.replace("Quote request: ",""):"");if(!title)return;var tot=prompt("Agreed total price in USD (e.g. 1000):");if(!tot)return;
+   var r=await api("POST",{action:"project_create",lead_id:l.id,title:title,total:Number(tot)});if(!r.ok){alert("Failed. Check the title and amount.");return}load()};
+  c.append(pj);L.append(c);
+ });
+}
+var STG=["awaiting_deposit","in_progress","milestone_payment_due","final_payment_due","delivered"],LBL=["Upfront 30%","Progress 30%","Final 40%"];
+function usd(c){return "$"+(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function drawProjects(list){var box=document.getElementById("projects");box.replaceChildren();if(!list.length)return;box.append(h("h3",null,"Projects"));
+ list.forEach(function(p){var c=h("div","pj");c.append(h("b",null,"#"+p.id+" "+p.title),h("div","m",p.client_name+" · "+p.client_email+" · total "+usd(p.total_cents)));
+  var paid=[p.paid1,p.paid2,p.paid3];
+  LBL.forEach(function(lb,i){var r=h("div","pay");r.append(h("span",paid[i]?"paid":null,lb+" "+usd(p.amounts[i])+(paid[i]?" ✓ received":"")));
+   var b=h("button",paid[i]?"alt":null,paid[i]?"Undo":"Mark received");
+   b.onclick=async function(){if(!paid[i]&&!confirm("Confirm that "+lb+" ("+usd(p.amounts[i])+") has reached your Payoneer account?"))return;
+    var x=await api("POST",{action:"project_pay",id:p.id,n:i+1,on:!paid[i]});if(!x.ok){var j=await x.json();alert("Not allowed: "+(j.error||"error"));return}load()};r.append(b);c.append(r)});
+  var st=h("select");STG.forEach(function(x){var o=h("option",null,x);o.value=x;if(x===p.stage)o.selected=true;st.append(o)});
+  var dr=h("input");dr.placeholder="Watermarked preview link (https://...)";dr.value=p.draft_url||"";
+  var dl=h("input");dl.placeholder="FINAL documents link (https://...) - shown only after the final payment";dl.value=p.delivery_url||"";
+  var ms=h("input");ms.placeholder="Message to the client (optional)";ms.value=p.message||"";
+  var sv=h("button",null,"Save");sv.style.marginTop="6px";
+  sv.onclick=async function(){var x=await api("POST",{action:"project_update",id:p.id,stage:st.value,draft_url:dr.value,delivery_url:dl.value,message:ms.value});if(!x.ok){var j=await x.json();alert("Not saved: "+(j.error||"error"));return}sv.textContent="Saved";setTimeout(function(){sv.textContent="Save"},1500);load()};
+  var cp=h("button","alt","Copy client link");cp.style.cssText="margin:6px 0 0 8px";
+  cp.onclick=function(){var u=location.origin+"/portal.html?t="+p.token;if(navigator.clipboard)navigator.clipboard.writeText(u);cp.textContent="Copied";setTimeout(function(){cp.textContent="Copy client link"},1500)};
+  c.append(st,dr,dl,ms,sv,cp);box.append(c)})}
+document.getElementById("go").onclick=load;if(T.value)load();
+</script></body></html>

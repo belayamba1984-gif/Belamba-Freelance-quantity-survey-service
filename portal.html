@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Project status</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--mute:#475569;--line:#e2e8f0;--blue:#1e3a8a;--green:#059669;--amber:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--ink:#f1f5f9;--mute:#94a3b8;--line:#334155;--blue:#93c5fd;--green:#34d399;--amber:#fbbf24}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:640px;margin:0 auto;padding:18px 14px 40px}
+h1{font-size:22px;margin:0 0 4px;color:var(--blue)}.sub{color:var(--mute);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.banner{border-left:5px solid var(--blue);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.tag{font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap;align-self:center}
+.paid{background:#d1fae5;color:#065f46}.due{background:#fef3c7;color:#92400e}.up{background:var(--line);color:var(--mute)}
+a.btn{display:inline-block;background:var(--green);color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px}
+a.btn.alt{background:transparent;color:var(--blue);border:2px solid var(--blue)}
+.mute{color:var(--mute);font-size:14px}
+</style></head><body><main>
+<h1 id="title">Project status</h1><p class="sub" id="sub">Loading...</p>
+<div id="out"></div>
+<script>
+var out=document.getElementById("out");
+function h(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function money(c,cur){try{return new Intl.NumberFormat("en-US",{style:"currency",currency:cur||"USD"}).format(c/100)}catch(e){return (c/100).toFixed(2)+" "+cur}}
+function link(url,text,alt){var a=h("a","btn"+(alt?" alt":""),text);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
+(async function(){
+ var t=new URLSearchParams(location.search).get("t")||"";
+ try{
+  var r=await fetch("/api/portal?t="+encodeURIComponent(t),{cache:"no-store"});
+  if(!r.ok){document.getElementById("sub").textContent="This link is not valid. Please use the link from your email.";return}
+  var p=(await r.json()).project;
+  document.title=p.title;document.getElementById("title").textContent=p.title;
+  document.getElementById("sub").textContent="Total: "+money(p.totalCents,p.currency);
+  out.append(h("div","card banner",p.stageText));
+  if(p.message){var m=h("div","card");m.append(h("b",null,"Message from your quantity surveyor"),h("p",null,p.message));out.append(m)}
+  var c=h("div","card");c.append(h("b",null,"Payments"));
+  p.stages.forEach(function(s){
+   var row=h("div","row"),l=h("div");l.append(h("div",null,s.label),h("div","mute",money(s.amountCents,p.currency)+(s.paidAt?" · received "+new Date(s.paidAt).toLocaleDateString():"")));
+   row.append(l,h("span","tag "+(s.status==="paid"?"paid":s.status==="due"?"due":"up"),s.status==="paid"?"Received":s.status==="due"?"Next":"Upcoming"));c.append(row)});
+  c.append(h("p","mute","Each payment request is sent to your email. The status above is updated after I confirm the payment, which can take a short while."));
+  out.append(c);
+  var d=h("div","card");d.append(h("b",null,"Documents"));
+  if(p.draftUrl){d.append(h("p","mute","A watermarked preview is available so you can check the work."),link(p.draftUrl,"Open preview",true))}
+  if(p.deliveryUrl){d.append(h("p",null,"Your final documents are ready."),link(p.deliveryUrl,"Download final documents"))}
+  else d.append(h("p","mute","The final documents are released as soon as the final payment is received."));
+  out.append(d);
+ }catch(e){document.getElementById("sub").textContent="Could not load the status. Please try again."}
+})();
+</script></main></body></html>
