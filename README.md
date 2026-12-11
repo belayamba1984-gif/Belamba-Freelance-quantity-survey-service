@@ -10,4 +10,5 @@ This website is designed to promote the quantity surveying and cost management s
 Contact                                     
 belayamba1984@gmail.com                        
 Visit My Website  
-https://belayamba1984-gif.github.io/Belamba-Freelannce-quantity-survey-service/
+
+https://belayamba1984-gif.github.io/Belamba-Freelance-quantity-survey-service/
