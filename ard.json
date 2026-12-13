@@ -1,0 +1,37 @@
+{
+  "specVersion": "0.91",
+  "entries": [
+    {
+      "identifier": "urn:air:belamba-freelance-quantity-survey-service.pages.dev:services:quantity-takeoff-boq",
+      "displayName": "Belamba Freelance Quantity Survey Service",
+      "description": "Remote quantity surveying from drawings: takeoffs, BOQs, bar bending schedules, material estimates and 5D BIM quantities. Based in Addis Ababa, Ethiopia.",
+      "type": "application/json",
+      "representativeQueries": [
+        "freelance quantity surveyor for remote BOQ and takeoff",
+        "bar bending schedule from structural drawings",
+        "5D BIM quantity takeoff from IFC model",
+        "construction estimating service Ethiopia"
+      ],
+      "capabilities": [
+        "QuantityTakeoff",
+        "BillOfQuantities",
+        "BarBendingSchedule",
+        "5DBIMQuantities"
+      ],
+      "data": {
+        "name": "Belamba Freelance Quantity Survey Service",
+        "url": "https://belamba-freelance-quantity-survey-service.pages.dev/",
+        "contact": "belayamba1984@gmail.com",
+        "location": "Addis Ababa, Ethiopia",
+        "services": [
+          "2D PDF material takeoffs",
+          "Bill of Quantities (BOQ)",
+          "Rebar and Bar Bending Schedules (BBS)",
+          "5D BIM quantity takeoffs",
+          "Subcontractor trade takeoffs",
+          "Insurance repair BOQs"
+        ]
+      }
+    }
+  ]
+}

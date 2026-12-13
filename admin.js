@@ -1,6 +1,6 @@
 // GET  /api/admin  -> leads + days off        (Authorization: Bearer <ADMIN_TOKEN>)
 // POST /api/admin  -> {id,status,notes} | {action:"dayoff",date} | {action:"dayoff_remove",date} | {action:"today_off"}
-import { rescheduleAll } from "../_lib/schedule.js";
+import { schedule, EAT } from "../_lib/schedule.js";
 import { tg, fmtEat } from "../_lib/notify.js";
 import { STAGES, amounts } from "../_lib/project.js";
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -21,20 +21,32 @@ async function daysOff(env) {
   const r = await env.DB.prepare("SELECT date FROM days_off WHERE date >= ? ORDER BY date").bind(todayEat()).all();
   return r.results.map(x => x.date);
 }
+// Re-plans ONLY the leads that a change really affects (a slot that now falls on a day off or a Sunday,
+// or that collides with a lead that had to move). Every other lead keeps the exact time already promised.
 async function reschedule(env) {
-  const now = Date.now(), off = new Set((await env.DB.prepare("SELECT date FROM days_off").all()).results.map(r => r.date));
+  const now = Date.now(), iso = ms => new Date(ms).toISOString(), eatDay = ms => new Date(ms + EAT).toISOString().slice(0, 10);
+  const off = new Set((await env.DB.prepare("SELECT date FROM days_off").all()).results.map(r => r.date));
   const { results } = await env.DB.prepare(
-    "SELECT id,name,weight FROM leads WHERE status = 'new' AND review_end > ? ORDER BY id"
-  ).bind(new Date(now).toISOString()).all();
-  const plan = rescheduleAll({ nowUtc: now, leads: results.map(r => ({ id: r.id, weight: r.weight || "medium" })), daysOff: off });
-  const iso = ms => new Date(ms).toISOString();
-  for (const p of plan)
-    await env.DB.prepare("UPDATE leads SET review_start=?, review_end=?, reply_by=? WHERE id=?")
-      .bind(iso(p.startUtc), iso(p.endUtc), iso(p.promiseUtc), p.id).run();
-  if (plan.length)
+    "SELECT id,name,weight,review_start AS s,review_end AS e FROM leads WHERE status = 'new' AND review_end > ? ORDER BY id"
+  ).bind(iso(now)).all();
+  const busy = [], changed = [];
+  for (const r of results) {
+    let st = Date.parse(r.s), en = Date.parse(r.e);
+    const invalid = new Date(st + EAT).getUTCDay() === 0 || off.has(eatDay(st)) || off.has(eatDay(en)) ||
+      busy.some(b => st < b.end && en > b.start);
+    if (invalid) {
+      const n = schedule({ nowUtc: now, weight: r.weight || "medium", busy, daysOff: off });
+      st = n.startUtc; en = n.endUtc;
+      await env.DB.prepare("UPDATE leads SET review_start=?, review_end=?, reply_by=? WHERE id=?")
+        .bind(iso(st), iso(en), iso(n.promiseUtc), r.id).run();
+      changed.push({ id: r.id, name: r.name, promiseUtc: n.promiseUtc });
+    }
+    busy.push({ start: st, end: en });
+  }
+  if (changed.length)
     await tg(env, "Schedule updated. Email these clients about the new reply time:\n" +
-      plan.slice(0, 15).map(p => `#${p.id} ${results.find(r => r.id === p.id).name}: ${fmtEat(p.promiseUtc)}`).join("\n"));
-  return plan.length;
+      changed.slice(0, 15).map(p => `#${p.id} ${p.name}: ${fmtEat(p.promiseUtc)}`).join("\n"));
+  return changed.length;
 }
 
 export async function onRequestGet({ request, env }) {

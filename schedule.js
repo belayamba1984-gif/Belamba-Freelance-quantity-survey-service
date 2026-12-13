@@ -14,7 +14,7 @@ const key = t => new Date(t).toISOString().slice(0, 10);
 const minOfDay = t => Math.floor((t - dayStart(t)) / MIN);
 
 export function weightOf({ sheets, estimate }) {
-  if (sheets === "60+" || /G\+(9|1\d|20)\b/.test(String(estimate || ""))) return "heavy";
+  if (sheets === "60+" || /G\+(?:9|[1-9]\d)\b/.test(String(estimate || ""))) return "heavy";
   if (sheets === "1-20") return "light";
   return "medium"; // 21-60 or "not sure"
 }
