@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://belamba-quantity-survey-service.pages.dev/sitemap.xml
+Sitemap: https://belamba-freelance-quantity-survey-service-provider.pages.dev/sitemap.xml
